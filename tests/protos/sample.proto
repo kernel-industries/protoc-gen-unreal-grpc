@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package test.sample;
+
+import "common.proto";
+import "google/protobuf/timestamp.proto";
+
+enum SmallEnum {
+  SMALL_UNSPECIFIED = 0;
+  SMALL_FIRST = 1;
+}
+
+enum LargeEnum {
+  LARGE_UNSPECIFIED = 0;
+  LARGE_BIG = 1000000;
+}
+
+message Envelope {
+  enum Kind {
+    KIND_NONE = 0;
+    KIND_DATA = 1;
+  }
+
+  message Detail {
+    string note = 1;
+  }
+
+  Kind kind = 1;
+  Detail detail = 2;
+  test.common.SharedItem shared = 3;
+  google.protobuf.Timestamp createdAt = 4;
+  optional int32 maybeScore = 5;
+  repeated string tags = 6;
+  map<string, int64> counters = 7;
+  bytes rawPayload = 8;
+  LargeEnum provider = 9;
+}
+
+message PingRequest {
+  string name = 1;
+}
+
+message PingReply {
+  string message = 1;
+  Envelope envelope = 2;
+}
+
+service SampleService {
+  rpc UnaryCall(PingRequest) returns (PingReply);
+  rpc ServerStream(PingRequest) returns (stream PingReply);
+  rpc ClientStream(stream PingRequest) returns (PingReply);
+  rpc BidiStream(stream PingRequest) returns (stream PingReply);
+}

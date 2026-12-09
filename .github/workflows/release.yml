@@ -1,0 +1,123 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build & Package (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: win64
+            os: windows-2022
+            triplet: x64-windows-static
+            msvc_rt: MultiThreaded
+            artifact: protoc-gen-unreal_grpc-windows-x64
+            ext: .exe
+            archive: zip
+          - name: linux
+            os: ubuntu-24.04
+            triplet: x64-linux
+            msvc_rt: ""
+            artifact: protoc-gen-unreal_grpc-linux-x64
+            ext: ""
+            archive: tar.gz
+          - name: mac
+            os: macos-15
+            triplet: arm64-osx
+            msvc_rt: ""
+            artifact: protoc-gen-unreal_grpc-macos-arm64
+            ext: ""
+            archive: tar.gz
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup MSVC (Win64)
+        if: matrix.name == 'win64'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Linux dependencies
+        if: matrix.name == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build pkg-config curl zip unzip tar
+
+      - name: Install macOS dependencies
+        if: matrix.name == 'mac'
+        run: brew install ninja pkg-config
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgGitCommitId: f986b05c3624773d2af153059733ef0e3c01c91b
+
+      - name: Configure
+        shell: bash
+        run: |
+          ROOT_DIR="$(pwd -W 2>/dev/null || pwd)"
+          EXTRA_ARGS=()
+          if [ -n "${{ matrix.msvc_rt }}" ]; then
+            EXTRA_ARGS+=("-DCMAKE_MSVC_RUNTIME_LIBRARY=${{ matrix.msvc_rt }}")
+          fi
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_TARGET_TRIPLET="${{ matrix.triplet }}" \
+            -DPROTOC_EXECUTABLE="$ROOT_DIR/build/vcpkg_installed/${{ matrix.triplet }}/tools/protobuf/protoc${{ matrix.ext }}" \
+            "${EXTRA_ARGS[@]}"
+
+      - name: Build & Test
+        run: |
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+      - name: Package
+        run: >
+          cmake
+          -DBINARY="build/protoc-gen-unreal_grpc${{ matrix.ext }}"
+          -DDIST_DIR=dist
+          -DARTIFACT="${{ matrix.artifact }}"
+          -DARCHIVE_EXT="${{ matrix.archive }}"
+          -P cmake/package.cmake
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}.${{ matrix.archive }}
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download Artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Publish Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes

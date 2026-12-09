@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    name: Build & Test (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: win64
+            os: windows-2022
+            triplet: x64-windows-static
+            msvc_rt: MultiThreaded
+            ext: .exe
+          - name: linux
+            os: ubuntu-24.04
+            triplet: x64-linux
+            msvc_rt: ""
+            ext: ""
+          - name: mac
+            os: macos-15
+            triplet: arm64-osx
+            msvc_rt: ""
+            ext: ""
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup MSVC (Win64)
+        if: matrix.name == 'win64'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Linux dependencies
+        if: matrix.name == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build pkg-config curl zip unzip tar
+
+      - name: Install macOS dependencies
+        if: matrix.name == 'mac'
+        run: brew install ninja pkg-config
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgGitCommitId: f986b05c3624773d2af153059733ef0e3c01c91b
+
+      - name: Configure
+        shell: bash
+        run: |
+          ROOT_DIR="$(pwd -W 2>/dev/null || pwd)"
+          EXTRA_ARGS=()
+          if [ -n "${{ matrix.msvc_rt }}" ]; then
+            EXTRA_ARGS+=("-DCMAKE_MSVC_RUNTIME_LIBRARY=${{ matrix.msvc_rt }}")
+          fi
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_TARGET_TRIPLET="${{ matrix.triplet }}" \
+            -DPROTOC_EXECUTABLE="$ROOT_DIR/build/vcpkg_installed/${{ matrix.triplet }}/tools/protobuf/protoc${{ matrix.ext }}" \
+            "${EXTRA_ARGS[@]}"
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
