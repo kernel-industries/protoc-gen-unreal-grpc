@@ -577,8 +577,8 @@ bool EmitConvertFiles(
 						else if (field->type() == google::protobuf::FieldDescriptor::TYPE_STRING)
 						{
 							src << "\tif (In." << fname << ".IsSet())\n\t{\n";
-							src << "\t\t" << internal_ns << "::ToProtoString(In." << fname
-								<< ".GetValue(), Out->mutable_" << pname << "());\n";
+							src << "\t\tOut->mutable_" << pname << "()->assign(TCHAR_TO_UTF8(*In." << fname
+								<< ".GetValue()));\n";
 							src << "\t}\n";
 						}
 						else
@@ -590,8 +590,7 @@ bool EmitConvertFiles(
 					}
 					else if (field->type() == google::protobuf::FieldDescriptor::TYPE_STRING)
 					{
-						src << "\t" << internal_ns << "::ToProtoString(In." << fname << ", Out->mutable_" << pname
-							<< "());\n";
+						src << "\tOut->mutable_" << pname << "()->assign(TCHAR_TO_UTF8(*In." << fname << "));\n";
 					}
 					else
 					{
@@ -855,13 +854,13 @@ bool EmitClientFiles(
 		src << "#include \"" << opts.JoinProtoInclude(ProtoFileBasePath(file) + ".grpc.pb.h") << "\"\n";
 		src << "#include \"" << opts.post_grpc_include << "\"\n\n";
 
-		src << "namespace\n{\n";
+		src << "namespace " << cls << "Private\n{\n";
 		for (int i = 0; i < service->method_count(); ++i)
 		{
 			const std::string mname(service->method(i)->name());
-			src << "const FName RpcName_" << mname << "(TEXT(\"" << cls << "::" << mname << "\"));\n";
+			src << "static const FName RpcName_" << mname << "(TEXT(\"" << cls << "::" << mname << "\"));\n";
 		}
-		src << "} // namespace\n\n";
+		src << "} // namespace " << cls << "Private\n\n";
 
 		src << "struct " << cls << "::FImpl\n{\n";
 		src << "\texplicit FImpl(std::shared_ptr<grpc::Channel> InChannel) :\n";
@@ -1198,13 +1197,13 @@ bool EmitServiceFiles(
 		src << "#include \"" << opts.JoinProtoInclude(ProtoFileBasePath(file) + ".grpc.pb.h") << "\"\n";
 		src << "#include \"" << opts.post_grpc_include << "\"\n\n";
 
-		src << "namespace\n{\n";
+		src << "namespace " << cls << "Private\n{\n";
 		for (int i = 0; i < service->method_count(); ++i)
 		{
 			const std::string mname(service->method(i)->name());
-			src << "const FName RpcName_" << mname << "(TEXT(\"" << cls << "::" << mname << "\"));\n";
+			src << "static const FName RpcName_" << mname << "(TEXT(\"" << cls << "::" << mname << "\"));\n";
 		}
-		src << "} // namespace\n\n";
+		src << "} // namespace " << cls << "Private\n\n";
 
 		src << "class " << cls << "::FImpl final : public F" << opts.prefix << "Service::FImpl, public " << pb_svc
 			<< "::CallbackService\n{\npublic:\n";
