@@ -644,16 +644,14 @@ bool EmitConvertFiles(
 							if (IsTimestampMessage(field->message_type()))
 							{
 								src << "\tif (In.has_" << pname << "())\n\t{\n";
-								src << "\t\tOut." << fname << ".Emplace();\n";
 								src << "\t\t" << internal_ns << "::FromProto(In." << pname << "(), Out." << fname
-									<< ".GetValue());\n";
+									<< ".Emplace());\n";
 								src << "\t}\n";
 							}
 							else
 							{
 								src << "\tif (In.has_" << pname << "())\n\t{\n";
-								src << "\t\tOut." << fname << ".Emplace();\n";
-								src << "\t\tFromProto(In." << pname << "(), Out." << fname << ".GetValue());\n";
+								src << "\t\tFromProto(In." << pname << "(), Out." << fname << ".Emplace());\n";
 								src << "\t}\n";
 							}
 						}
@@ -863,8 +861,8 @@ bool EmitClientFiles(
 		src << "} // namespace " << cls << "Private\n\n";
 
 		src << "struct " << cls << "::FImpl\n{\n";
-		src << "\texplicit FImpl(std::shared_ptr<grpc::Channel> InChannel) :\n";
-		src << "\t\tStub(" << pb_svc << "::NewStub(InChannel))\n\t{\n\t}\n\n";
+		src << "\texplicit FImpl(std::shared_ptr<grpc::Channel> InChannel)\n\t{\n";
+		src << "\t\tStub = " << pb_svc << "::NewStub(InChannel);\n\t}\n\n";
 		src << "\tstd::unique_ptr<" << pb_svc << "::Stub> Stub;\n";
 		src << "};\n\n";
 
@@ -964,7 +962,7 @@ bool EmitClientFiles(
 					+ "::FromProto>";
 				src << "\tconst TSharedRef<" << reactor_type << ", ESPMode::ThreadSafe> Reactor = MakeShared<"
 					<< reactor_type << ", ESPMode::ThreadSafe>();\n";
-				src << "\tReactor->RegisterWithOwner(AsShared());\n";
+				src << "\tReactor->RegisterWithOwner(SharedThis(this));\n";
 				src << "\t" << internal_ns << "::SetupClientContext<" << reactor_type
 					<< ">(Reactor, Context, DefaultHeaders);\n";
 				src << "\t" << pb_req << " ProtoReq;\n";
@@ -1012,7 +1010,7 @@ bool EmitClientFiles(
 					+ ", &" + convert_ns + "::ToProto, &" + convert_ns + "::FromProto>";
 				src << "\tconst TSharedRef<" << reactor_type << ", ESPMode::ThreadSafe> Reactor = MakeShared<"
 					<< reactor_type << ", ESPMode::ThreadSafe>();\n";
-				src << "\tReactor->RegisterWithOwner(AsShared());\n";
+				src << "\tReactor->RegisterWithOwner(SharedThis(this));\n";
 				src << "\t" << internal_ns << "::SetupClientContext<" << reactor_type
 					<< ">(Reactor, Context, DefaultHeaders);\n";
 				src << "\tImpl->Stub->async()->" << mname
@@ -1057,7 +1055,7 @@ bool EmitClientFiles(
 					+ ", &" + convert_ns + "::ToProto, &" + convert_ns + "::FromProto>";
 				src << "\tconst TSharedRef<" << reactor_type << ", ESPMode::ThreadSafe> Reactor = MakeShared<"
 					<< reactor_type << ", ESPMode::ThreadSafe>();\n";
-				src << "\tReactor->RegisterWithOwner(AsShared());\n";
+				src << "\tReactor->RegisterWithOwner(SharedThis(this));\n";
 				src << "\t" << internal_ns << "::SetupClientContext<" << reactor_type
 					<< ">(Reactor, Context, DefaultHeaders);\n";
 				src << "\tImpl->Stub->async()->" << mname << "(&Reactor->GetGrpcContext(), &Reactor.Get());\n";
@@ -1232,25 +1230,29 @@ bool EmitServiceFiles(
 				src << "\t\t" << convert_ns << "::FromProto(*Request, UeRequest);\n";
 				src << "\t\tauto ServerContext = MakeShared<" << internal_ns << "::F" << opts.prefix
 					<< "ServerContextImpl, ESPMode::ThreadSafe>(Context);\n";
-				src << "\t\tSD::TExpectedFuture<" << rep << "> Future = Owner->" << mname
-					<< "(UeRequest, &ServerContext.Get());\n";
-				src << "\t\tFuture.Then(\n"
-					<< "\t\t\t[Reactor, Response, ServerContext](SD::TExpected<" << rep << "> Expected)\n"
-					<< "\t\t\t{\n"
-					<< "\t\t\t\tif (Expected.IsCompleted())\n\t\t\t\t{\n"
-					<< "\t\t\t\t\tif (const " << rep << "* Value = Expected.GetValue().GetPtrOrNull())\n\t\t\t\t\t{\n"
-					<< "\t\t\t\t\t\t" << convert_ns << "::ToProto(*Value, Response);\n\t\t\t\t\t}\n"
-					<< "\t\t\t\t\tReactor->Finish(grpc::Status::OK);\n"
-					<< "\t\t\t\t}\n"
-					<< "\t\t\t\telse if (Expected.IsCancelled())\n\t\t\t\t{\n"
-					<< "\t\t\t\t\tReactor->Finish(grpc::Status(grpc::StatusCode::CANCELLED, \"\"));\n"
-					<< "\t\t\t\t}\n"
-					<< "\t\t\t\telse if (Expected.IsError())\n\t\t\t\t{\n"
-					<< "\t\t\t\t\tReactor->Finish(" << internal_ns << "::RpcErrorToGrpcStatus(*Expected.GetError()));\n"
-					<< "\t\t\t\t}\n"
-					<< "\t\t\t},\n"
-					<< "\t\t\tSD::FExpectedFutureOptions(SD::EExpectedFutureExecutionPolicy::Inline)\n"
-					<< "\t\t);\n"
+				src << "\t\tOwner->" << mname << "(UeRequest, &ServerContext.Get())\n"
+					<< "\t\t\t.Then(\n"
+					<< "\t\t\t\t[Reactor, Response, ServerContext](SD::TExpected<" << rep << "> Expected)\n"
+					<< "\t\t\t\t{\n"
+					<< "\t\t\t\t\tswitch (Expected.GetState())\n\t\t\t\t\t{\n"
+					<< "\t\t\t\t\tcase SD::EExpectedResultState::Completed:\n"
+					<< "\t\t\t\t\t\tif (const " << rep << "* Value = Expected.GetValue().GetPtrOrNull())\n"
+					<< "\t\t\t\t\t\t{\n"
+					<< "\t\t\t\t\t\t\t" << convert_ns << "::ToProto(*Value, Response);\n\t\t\t\t\t\t}\n"
+					<< "\t\t\t\t\t\tReactor->Finish(grpc::Status());\n"
+					<< "\t\t\t\t\t\tbreak;\n"
+					<< "\t\t\t\t\tcase SD::EExpectedResultState::Cancelled:\n"
+					<< "\t\t\t\t\t\tReactor->Finish(grpc::Status(grpc::StatusCode::CANCELLED, \"\"));\n"
+					<< "\t\t\t\t\t\tbreak;\n"
+					<< "\t\t\t\t\tcase SD::EExpectedResultState::Error:\n"
+					<< "\t\t\t\t\t\tReactor->Finish(" << internal_ns << "::RpcErrorToGrpcStatus(*Expected.GetError()));\n"
+					<< "\t\t\t\t\t\tbreak;\n"
+					<< "\t\t\t\t\tdefault:\n"
+					<< "\t\t\t\t\t\tbreak;\n"
+					<< "\t\t\t\t\t}\n"
+					<< "\t\t\t\t},\n"
+					<< "\t\t\t\tSD::FExpectedFutureOptions(SD::EExpectedFutureExecutionPolicy::Inline)\n"
+					<< "\t\t\t);\n"
 					<< "\t\treturn Reactor;\n\t}\n";
 			}
 			else if (!m->client_streaming() && m->server_streaming())
@@ -1263,7 +1265,7 @@ bool EmitServiceFiles(
 					<< "\t\t\t" << internal_ns << "::TServerWriteStreamReactor<" << pb_rep << ", " << rep << ", &"
 					<< convert_ns << "::ToProto>,\n"
 					<< "\t\t\tESPMode::ThreadSafe>(Context);\n";
-				src << "\t\tReactor->RegisterWithOwner(Owner->AsShared());\n";
+				src << "\t\tReactor->RegisterWithOwner(StaticCastSharedRef<" << cls << ">(Owner->AsShared()));\n";
 				src << "\t\t" << req << " UeRequest;\n";
 				src << "\t\t" << convert_ns << "::FromProto(*Request, UeRequest);\n";
 				src << "\t\tOwner->" << mname << "(UeRequest, Reactor);\n";
@@ -1280,7 +1282,7 @@ bool EmitServiceFiles(
 					<< "\t\t\t" << internal_ns << "::TServerReadStreamReactor<" << pb_req << ", " << pb_rep << ", "
 					<< req << ", " << rep << ", &" << convert_ns << "::FromProto, &" << convert_ns << "::ToProto>,\n"
 					<< "\t\t\tESPMode::ThreadSafe>(Context);\n";
-				src << "\t\tReactor->RegisterWithOwner(Owner->AsShared());\n";
+				src << "\t\tReactor->RegisterWithOwner(StaticCastSharedRef<" << cls << ">(Owner->AsShared()));\n";
 				src << "\t\tReactor->SetProtoReply(Response);\n";
 				src << "\t\tOwner->" << mname << "(Reactor);\n";
 				src << "\t\tReactor->KeepAlive();\n";
@@ -1296,7 +1298,7 @@ bool EmitServiceFiles(
 					<< "\t\t\t" << internal_ns << "::TServerBidiStreamReactor<" << pb_req << ", " << pb_rep << ", "
 					<< req << ", " << rep << ", &" << convert_ns << "::FromProto, &" << convert_ns << "::ToProto>,\n"
 					<< "\t\t\tESPMode::ThreadSafe>(Context);\n";
-				src << "\t\tReactor->RegisterWithOwner(Owner->AsShared());\n";
+				src << "\t\tReactor->RegisterWithOwner(StaticCastSharedRef<" << cls << ">(Owner->AsShared()));\n";
 				src << "\t\tOwner->" << mname << "(Reactor);\n";
 				src << "\t\tReactor->KeepAlive();\n";
 				src << "\t\tReactor->StartRead(&Reactor->GetProtoRequest());\n";

@@ -109,21 +109,40 @@ foreach(pattern
 endforeach()
 
 file(READ "${OUT_DIR}/Private/Generated/TestRpcConvert_Sample.cpp" CONVERT_CPP)
-string(FIND "${CONVERT_CPP}" "#include \"TestRpcGrpcConvert.h\"" POS)
-if(POS EQUAL -1)
-    message(FATAL_ERROR "Expected #include \"TestRpcGrpcConvert.h\" in TestRpcConvert_Sample.cpp")
-endif()
+foreach(pattern
+    "#include \"TestRpcGrpcConvert.h\""
+    "Out.CreatedAt.Emplace()"
+    "Out.Detail.Emplace()"
+)
+    string(FIND "${CONVERT_CPP}" "${pattern}" POS)
+    if(POS EQUAL -1)
+        message(FATAL_ERROR "Expected pattern not found in TestRpcConvert_Sample.cpp: ${pattern}")
+    endif()
+endforeach()
 
 file(READ "${OUT_DIR}/Private/Generated/TestRpcClient_SampleService.cpp" CLIENT_CPP)
-string(FIND "${CLIENT_CPP}" "#include \"TestRpcClientReactors.h\"" POS)
-if(POS EQUAL -1)
-    message(FATAL_ERROR "Expected #include \"TestRpcClientReactors.h\" in TestRpcClient_SampleService.cpp")
-endif()
+foreach(pattern
+    "#include \"TestRpcClientReactors.h\""
+    "Stub = ::test::sample::SampleService::NewStub(InChannel);"
+    "Reactor->RegisterWithOwner(SharedThis(this));"
+)
+    string(FIND "${CLIENT_CPP}" "${pattern}" POS)
+    if(POS EQUAL -1)
+        message(FATAL_ERROR "Expected pattern not found in TestRpcClient_SampleService.cpp: ${pattern}")
+    endif()
+endforeach()
 
 file(READ "${OUT_DIR}/Private/Generated/TestRpcService_SampleService.cpp" SERVICE_CPP)
-string(FIND "${SERVICE_CPP}" "#include \"TestRpcServerReactors.h\"" POS)
-if(POS EQUAL -1)
-    message(FATAL_ERROR "Expected #include \"TestRpcServerReactors.h\" in TestRpcService_SampleService.cpp")
-endif()
+foreach(pattern
+    "#include \"TestRpcServerReactors.h\""
+    "switch (Expected.GetState())"
+    "Reactor->Finish(grpc::Status());"
+    "StaticCastSharedRef<FTestRpcService_SampleService>(Owner->AsShared())"
+)
+    string(FIND "${SERVICE_CPP}" "${pattern}" POS)
+    if(POS EQUAL -1)
+        message(FATAL_ERROR "Expected pattern not found in TestRpcService_SampleService.cpp: ${pattern}")
+    endif()
+endforeach()
 
 message(STATUS "protoc-gen-unreal_grpc smoke test passed!")
