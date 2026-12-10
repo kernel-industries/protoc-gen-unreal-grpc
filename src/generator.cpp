@@ -546,8 +546,11 @@ bool EmitConvertFiles(
 							if (IsTimestampMessage(field->message_type()))
 							{
 								hdr << "\tif (In." << fname << ".IsSet())\n\t{\n";
-								hdr << "\t\t" << internal_ns << "::ToProto(In." << fname << ".GetValue(), Out->mutable_"
-									<< pname << "());\n";
+								hdr << "\t\tauto* Timestamp = Out->mutable_" << pname << "();\n";
+								hdr << "\t\tTimestamp->set_seconds((In." << fname
+									<< ".GetValue().GetTicks() - FDateTime(1970, 1, 1).GetTicks()) / ETimespan::TicksPerSecond);\n";
+								hdr << "\t\tTimestamp->set_nanos(static_cast<int32>(static_cast<double>(In." << fname
+									<< ".GetValue().GetMillisecond()) * 1e6));\n";
 								hdr << "\t}\n";
 							}
 							else
@@ -627,8 +630,10 @@ bool EmitConvertFiles(
 							if (IsTimestampMessage(field->message_type()))
 							{
 								hdr << "\tif (In.has_" << pname << "())\n\t{\n";
-								hdr << "\t\t" << internal_ns << "::FromProto(In." << pname << "(), Out." << fname
-									<< ".Emplace());\n";
+								hdr << "\t\tFDateTime& OutTimestamp = Out." << fname << ".Emplace();\n";
+								hdr << "\t\tconst auto& Timestamp = In." << pname << "();\n";
+								hdr << "\t\tOutTimestamp = FDateTime::FromUnixTimestamp(Timestamp.seconds())\n";
+								hdr << "\t\t\t+ FTimespan(static_cast<int64>(FMath::FloorToDouble(static_cast<double>(Timestamp.nanos()) * 0.01 + 0.5)));\n";
 								hdr << "\t}\n";
 							}
 							else
