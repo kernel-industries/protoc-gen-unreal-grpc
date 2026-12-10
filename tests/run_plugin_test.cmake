@@ -137,7 +137,7 @@ file(READ "${OUT_DIR}/Private/Generated/TestRpcClient_SampleService.cpp" CLIENT_
 foreach(pattern
     "#include \"TestRpcClientReactors.h\""
     "Stub = ::test::sample::SampleService::NewStub(InChannel);"
-    "Reactor->RegisterWithOwner(AsShared());"
+    "Reactor->RegisterWithOwner(SharedThis(this));"
 )
     string(FIND "${CLIENT_CPP}" "${pattern}" POS)
     if(POS EQUAL -1)
@@ -150,7 +150,7 @@ foreach(pattern
     "#include \"TestRpcServerReactors.h\""
     "switch (Expected.GetState())"
     "Reactor->Finish(grpc::Status());"
-    "Reactor->RegisterWithOwner(Owner->AsShared());"
+    "Reactor->RegisterWithOwner(Owner->SharedThis(Owner));"
 )
     string(FIND "${SERVICE_CPP}" "${pattern}" POS)
     if(POS EQUAL -1)
