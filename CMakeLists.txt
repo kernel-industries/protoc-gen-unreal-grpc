@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 cmake_policy(SET CMP0091 NEW)
 
 project(protoc-gen-unreal-grpc
-    VERSION 0.4.3
+    VERSION 0.4.4
     DESCRIPTION "Standalone protoc plugin generating Unreal Engine C++ wrappers for gRPC and Protobuf"
     LANGUAGES CXX
 )
