@@ -113,6 +113,7 @@ foreach(pattern
     "#include \"TestRpcGrpcConvert.h\""
     "Out.CreatedAt.Emplace()"
     "Out.Detail.Emplace()"
+    "TestRpcGrpcInternal::MessageToJson<"
 )
     string(FIND "${CONVERT_CPP}" "${pattern}" POS)
     if(POS EQUAL -1)
@@ -137,7 +138,8 @@ foreach(pattern
     "#include \"TestRpcServerReactors.h\""
     "switch (Expected.GetState())"
     "Reactor->Finish(grpc::Status());"
-    "Reactor->RegisterWithOwner(Owner->AsShared());"
+    "const TSharedPtr<FTestRpcReactorOwner, ESPMode::ThreadSafe> SharedOwner = Owner->AsShared();"
+    "Reactor->RegisterWithOwner(SharedOwner);"
 )
     string(FIND "${SERVICE_CPP}" "${pattern}" POS)
     if(POS EQUAL -1)

@@ -509,9 +509,6 @@ bool EmitConvertFiles(
 				src << "#include \"" << h << "\"\n";
 			}
 		}
-		src << "\n#include \"" << opts.pre_grpc_include << "\"\n";
-		src << "#include <google/protobuf/util/json_util.h>\n";
-		src << "#include \"" << opts.post_grpc_include << "\"\n";
 		src << "\nnamespace " << convert_ns << "\n{\n";
 
 		for (const google::protobuf::Descriptor* msg : messages)
@@ -680,15 +677,8 @@ bool EmitConvertFiles(
 			const std::string ue = UnrealStructName(msg, opts);
 			const std::string pb = ProtoCppQualifiedName(msg);
 			src << "\nFString " << ue << "::ToJson(bool bAddWhitespace, bool bAlwaysPrintPrimitiveFields) const\n{\n";
-			src << "\t" << pb << " Proto;\n";
-			src << "\t" << convert_ns << "::ToProto(*this, &Proto);\n";
-			src << "\tstd::string Json;\n";
-			src << "\tgoogle::protobuf::util::JsonPrintOptions Options;\n";
-			src << "\tOptions.add_whitespace = bAddWhitespace;\n";
-			src << "\tOptions.always_print_fields_with_no_presence = bAlwaysPrintPrimitiveFields;\n";
-			src << "\tif (google::protobuf::util::MessageToJsonString(Proto, &Json, Options).ok())\n\t{\n";
-			src << "\t\treturn FString(Json.c_str());\n\t}\n";
-			src << "\treturn FString();\n}\n";
+			src << "\treturn " << internal_ns << "::MessageToJson<" << pb << ", " << ue << ", &" << convert_ns
+				<< "::ToProto>(*this, bAddWhitespace, bAlwaysPrintPrimitiveFields);\n}\n";
 		}
 
 		if (!WriteTextFile(ctx, opts.JoinPrivatePath(ConvertSourceFilename(file, opts)), src.str(), error))
@@ -1265,7 +1255,8 @@ bool EmitServiceFiles(
 					<< "\t\t\t" << internal_ns << "::TServerWriteStreamReactor<" << pb_rep << ", " << rep << ", &"
 					<< convert_ns << "::ToProto>,\n"
 					<< "\t\t\tESPMode::ThreadSafe>(Context);\n";
-				src << "\t\tReactor->RegisterWithOwner(Owner->AsShared());\n";
+				src << "\t\tconst TSharedPtr<F" << opts.prefix << "ReactorOwner, ESPMode::ThreadSafe> SharedOwner = Owner->AsShared();\n";
+				src << "\t\tReactor->RegisterWithOwner(SharedOwner);\n";
 				src << "\t\t" << req << " UeRequest;\n";
 				src << "\t\t" << convert_ns << "::FromProto(*Request, UeRequest);\n";
 				src << "\t\tOwner->" << mname << "(UeRequest, Reactor);\n";
@@ -1282,7 +1273,8 @@ bool EmitServiceFiles(
 					<< "\t\t\t" << internal_ns << "::TServerReadStreamReactor<" << pb_req << ", " << pb_rep << ", "
 					<< req << ", " << rep << ", &" << convert_ns << "::FromProto, &" << convert_ns << "::ToProto>,\n"
 					<< "\t\t\tESPMode::ThreadSafe>(Context);\n";
-				src << "\t\tReactor->RegisterWithOwner(Owner->AsShared());\n";
+				src << "\t\tconst TSharedPtr<F" << opts.prefix << "ReactorOwner, ESPMode::ThreadSafe> SharedOwner = Owner->AsShared();\n";
+				src << "\t\tReactor->RegisterWithOwner(SharedOwner);\n";
 				src << "\t\tReactor->SetProtoReply(Response);\n";
 				src << "\t\tOwner->" << mname << "(Reactor);\n";
 				src << "\t\tReactor->KeepAlive();\n";
@@ -1298,7 +1290,8 @@ bool EmitServiceFiles(
 					<< "\t\t\t" << internal_ns << "::TServerBidiStreamReactor<" << pb_req << ", " << pb_rep << ", "
 					<< req << ", " << rep << ", &" << convert_ns << "::FromProto, &" << convert_ns << "::ToProto>,\n"
 					<< "\t\t\tESPMode::ThreadSafe>(Context);\n";
-				src << "\t\tReactor->RegisterWithOwner(Owner->AsShared());\n";
+				src << "\t\tconst TSharedPtr<F" << opts.prefix << "ReactorOwner, ESPMode::ThreadSafe> SharedOwner = Owner->AsShared();\n";
+				src << "\t\tReactor->RegisterWithOwner(SharedOwner);\n";
 				src << "\t\tOwner->" << mname << "(Reactor);\n";
 				src << "\t\tReactor->KeepAlive();\n";
 				src << "\t\tReactor->StartRead(&Reactor->GetProtoRequest());\n";
