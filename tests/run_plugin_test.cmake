@@ -108,11 +108,23 @@ foreach(pattern
     endif()
 endforeach()
 
-file(READ "${OUT_DIR}/Private/Generated/TestRpcConvert_Sample.cpp" CONVERT_CPP)
+file(READ "${OUT_DIR}/Private/Generated/TestRpcConvert_Sample.h" CONVERT_H)
 foreach(pattern
     "#include \"TestRpcGrpcConvert.h\""
+    "inline void ToProto("
+    "inline void FromProto("
     "Out.CreatedAt.Emplace()"
     "Out.Detail.Emplace()"
+)
+    string(FIND "${CONVERT_H}" "${pattern}" POS)
+    if(POS EQUAL -1)
+        message(FATAL_ERROR "Expected pattern not found in TestRpcConvert_Sample.h: ${pattern}")
+    endif()
+endforeach()
+
+file(READ "${OUT_DIR}/Private/Generated/TestRpcConvert_Sample.cpp" CONVERT_CPP)
+foreach(pattern
+    "#include \"TestRpcConvert_Sample.h\""
     "TestRpcGrpcInternal::MessageToJson<"
 )
     string(FIND "${CONVERT_CPP}" "${pattern}" POS)
@@ -138,8 +150,7 @@ foreach(pattern
     "#include \"TestRpcServerReactors.h\""
     "switch (Expected.GetState())"
     "Reactor->Finish(grpc::Status());"
-    "const TSharedPtr<FTestRpcReactorOwner, ESPMode::ThreadSafe> SharedOwner = Owner->AsShared();"
-    "Reactor->RegisterWithOwner(SharedOwner);"
+    "Reactor->RegisterWithOwner(Owner->AsShared());"
 )
     string(FIND "${SERVICE_CPP}" "${pattern}" POS)
     if(POS EQUAL -1)

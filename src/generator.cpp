@@ -445,57 +445,33 @@ bool EmitConvertFiles(
 	const std::string convert_ns = opts.prefix + "Convert";
 	const std::string internal_ns = opts.prefix + "GrpcInternal";
 
-	// 1. Private convert header
+	std::set<const google::protobuf::FileDescriptor*> dep_convert_files;
+	for (const google::protobuf::Descriptor* msg : messages)
+	{
+		for (int i = 0; i < msg->field_count(); ++i)
+		{
+			const google::protobuf::FieldDescriptor* field = msg->field(i);
+			const google::protobuf::FieldDescriptor* val_field =
+				field->is_map() ? field->message_type()->FindFieldByName("value") : field;
+			if (val_field->type() == google::protobuf::FieldDescriptor::TYPE_MESSAGE)
+			{
+				const google::protobuf::Descriptor* sub = val_field->message_type();
+				if (sub->file() != file && !IsWellKnownProtoFile(sub->file()))
+				{
+					dep_convert_files.insert(sub->file());
+				}
+			}
+		}
+	}
+
+	// 1. Private convert header (inline ToProto / FromProto so callers can inline trivial converters)
 	{
 		std::ostringstream hdr;
 		hdr << kGeneratedBanner;
 		hdr << "#pragma once\n\n";
-		hdr << "#include \"" << TypesHeaderFilename(file, opts) << "\"\n\n";
-		hdr << "#include \"" << opts.pre_grpc_include << "\"\n";
-		hdr << "#include \"" << opts.JoinProtoInclude(ProtoFileBasePath(file) + ".pb.h") << "\"\n";
-		hdr << "#include \"" << opts.post_grpc_include << "\"\n\n";
-		hdr << "namespace " << convert_ns << "\n{\n";
-		for (const google::protobuf::Descriptor* msg : messages)
-		{
-			const std::string ue = UnrealStructName(msg, opts);
-			const std::string pb = ProtoCppQualifiedName(msg);
-			hdr << "void ToProto(const " << ue << "& In, " << pb << "* Out);\n";
-			hdr << "void FromProto(const " << pb << "& In, " << ue << "& Out);\n";
-		}
-		hdr << "} // namespace " << convert_ns << "\n";
-
-		if (!WriteTextFile(ctx, opts.JoinPrivatePath(ConvertHeaderFilename(file, opts)), hdr.str(), error))
-		{
-			return false;
-		}
-	}
-
-	// 2. Private convert source
-	{
-		std::set<const google::protobuf::FileDescriptor*> dep_convert_files;
-		for (const google::protobuf::Descriptor* msg : messages)
-		{
-			for (int i = 0; i < msg->field_count(); ++i)
-			{
-				const google::protobuf::FieldDescriptor* field = msg->field(i);
-				const google::protobuf::FieldDescriptor* val_field =
-					field->is_map() ? field->message_type()->FindFieldByName("value") : field;
-				if (val_field->type() == google::protobuf::FieldDescriptor::TYPE_MESSAGE)
-				{
-					const google::protobuf::Descriptor* sub = val_field->message_type();
-					if (sub->file() != file && !IsWellKnownProtoFile(sub->file()))
-					{
-						dep_convert_files.insert(sub->file());
-					}
-				}
-			}
-		}
-
-		std::ostringstream src;
-		src << kGeneratedBanner;
-		src << "#include \"" << ConvertHeaderFilename(file, opts) << "\"\n\n";
-		src << "#include \"Containers/StringConv.h\"\n\n";
-		src << "#include \"" << opts.prefix << "GrpcConvert.h\"\n";
+		hdr << "#include \"Containers/StringConv.h\"\n\n";
+		hdr << "#include \"" << opts.prefix << "GrpcConvert.h\"\n";
+		hdr << "#include \"" << TypesHeaderFilename(file, opts) << "\"\n";
 		if (!dep_convert_files.empty())
 		{
 			std::vector<std::string> headers;
@@ -506,10 +482,20 @@ bool EmitConvertFiles(
 			std::sort(headers.begin(), headers.end());
 			for (const std::string& h : headers)
 			{
-				src << "#include \"" << h << "\"\n";
+				hdr << "#include \"" << h << "\"\n";
 			}
 		}
-		src << "\nnamespace " << convert_ns << "\n{\n";
+		hdr << "\n#include \"" << opts.pre_grpc_include << "\"\n";
+		hdr << "#include \"" << opts.JoinProtoInclude(ProtoFileBasePath(file) + ".pb.h") << "\"\n";
+		hdr << "#include \"" << opts.post_grpc_include << "\"\n\n";
+		hdr << "namespace " << convert_ns << "\n{\n";
+		for (const google::protobuf::Descriptor* msg : messages)
+		{
+			const std::string ue = UnrealStructName(msg, opts);
+			const std::string pb = ProtoCppQualifiedName(msg);
+			hdr << "inline void ToProto(const " << ue << "& In, " << pb << "* Out);\n";
+			hdr << "inline void FromProto(const " << pb << "& In, " << ue << "& Out);\n";
+		}
 
 		for (const google::protobuf::Descriptor* msg : messages)
 		{
@@ -517,10 +503,10 @@ bool EmitConvertFiles(
 			const std::string pb = ProtoCppQualifiedName(msg);
 
 			// ToProto
-			src << "\nvoid ToProto(const " << ue << "& In, " << pb << "* Out)\n{\n";
+			hdr << "\ninline void ToProto(const " << ue << "& In, " << pb << "* Out)\n{\n";
 			if (msg->field_count() == 0)
 			{
-				src << "\t(void)In;\n\t(void)Out;\n";
+				hdr << "\t(void)In;\n\t(void)Out;\n";
 			}
 			else
 			{
@@ -538,7 +524,7 @@ bool EmitConvertFiles(
 						const std::string uv = UnrealElementType(vf, opts);
 						const std::string pk = ProtoCppContainerElementType(kf, false);
 						const std::string pv = ProtoCppContainerElementType(vf, false);
-						src << "\t" << internal_ns << "::ToProtoMap<" << uk << ", " << uv << ", " << pk << ", " << pv
+						hdr << "\t" << internal_ns << "::ToProtoMap<" << uk << ", " << uv << ", " << pk << ", " << pv
 							<< ", " << ElementToProtoFnRef(kf, opts, internal_ns, false) << ", "
 							<< ElementToProtoFnRef(vf, opts, internal_ns, false) << ">(In." << fname << ", Out->mutable_"
 							<< pname << "());\n";
@@ -549,7 +535,7 @@ bool EmitConvertFiles(
 						const std::string pb_elem = ProtoCppContainerElementType(field, true);
 						const std::string helper =
 							IsRepeatedPtrField(field) ? "ToProtoRepeatedPtr" : "ToProtoRepeated";
-						src << "\t" << internal_ns << "::" << helper << "<" << ue_elem << ", " << pb_elem << ", "
+						hdr << "\t" << internal_ns << "::" << helper << "<" << ue_elem << ", " << pb_elem << ", "
 							<< ElementToProtoFnRef(field, opts, internal_ns, true) << ">(In." << fname
 							<< ", Out->mutable_" << pname << "());\n";
 					}
@@ -559,49 +545,49 @@ bool EmitConvertFiles(
 						{
 							if (IsTimestampMessage(field->message_type()))
 							{
-								src << "\tif (In." << fname << ".IsSet())\n\t{\n";
-								src << "\t\t" << internal_ns << "::ToProto(In." << fname << ".GetValue(), Out->mutable_"
+								hdr << "\tif (In." << fname << ".IsSet())\n\t{\n";
+								hdr << "\t\t" << internal_ns << "::ToProto(In." << fname << ".GetValue(), Out->mutable_"
 									<< pname << "());\n";
-								src << "\t}\n";
+								hdr << "\t}\n";
 							}
 							else
 							{
-								src << "\tif (In." << fname << ".IsSet())\n\t{\n";
-								src << "\t\tToProto(In." << fname << ".GetValue(), Out->mutable_" << pname << "());\n";
-								src << "\t}\n";
+								hdr << "\tif (In." << fname << ".IsSet())\n\t{\n";
+								hdr << "\t\tToProto(In." << fname << ".GetValue(), Out->mutable_" << pname << "());\n";
+								hdr << "\t}\n";
 							}
 						}
 						else if (field->type() == google::protobuf::FieldDescriptor::TYPE_STRING)
 						{
-							src << "\tif (In." << fname << ".IsSet())\n\t{\n";
-							src << "\t\tOut->mutable_" << pname << "()->assign(TCHAR_TO_UTF8(*In." << fname
+							hdr << "\tif (In." << fname << ".IsSet())\n\t{\n";
+							hdr << "\t\tOut->mutable_" << pname << "()->assign(TCHAR_TO_UTF8(*In." << fname
 								<< ".GetValue()));\n";
-							src << "\t}\n";
+							hdr << "\t}\n";
 						}
 						else
 						{
-							src << "\tif (In." << fname << ".IsSet())\n\t{\n";
-							src << "\t\tOut->set_" << pname << "(" << EmitScalarToProtoExpr(field, "In." + fname + ".GetValue()", internal_ns) << ");\n";
-							src << "\t}\n";
+							hdr << "\tif (In." << fname << ".IsSet())\n\t{\n";
+							hdr << "\t\tOut->set_" << pname << "(" << EmitScalarToProtoExpr(field, "In." + fname + ".GetValue()", internal_ns) << ");\n";
+							hdr << "\t}\n";
 						}
 					}
 					else if (field->type() == google::protobuf::FieldDescriptor::TYPE_STRING)
 					{
-						src << "\tOut->mutable_" << pname << "()->assign(TCHAR_TO_UTF8(*In." << fname << "));\n";
+						hdr << "\tOut->mutable_" << pname << "()->assign(TCHAR_TO_UTF8(*In." << fname << "));\n";
 					}
 					else
 					{
-						src << "\tOut->set_" << pname << "(" << EmitScalarToProtoExpr(field, "In." + fname, internal_ns) << ");\n";
+						hdr << "\tOut->set_" << pname << "(" << EmitScalarToProtoExpr(field, "In." + fname, internal_ns) << ");\n";
 					}
 				}
 			}
-			src << "}\n";
+			hdr << "}\n";
 
 			// FromProto
-			src << "\nvoid FromProto(const " << pb << "& In, " << ue << "& Out)\n{\n";
+			hdr << "\ninline void FromProto(const " << pb << "& In, " << ue << "& Out)\n{\n";
 			if (msg->field_count() == 0)
 			{
-				src << "\t(void)In;\n\t(void)Out;\n";
+				hdr << "\t(void)In;\n\t(void)Out;\n";
 			}
 			else
 			{
@@ -619,7 +605,7 @@ bool EmitConvertFiles(
 						const std::string pv = ProtoCppContainerElementType(vf, false);
 						const std::string uk = UnrealElementType(kf, opts);
 						const std::string uv = UnrealElementType(vf, opts);
-						src << "\t" << internal_ns << "::FromProtoMap<" << pk << ", " << pv << ", " << uk << ", " << uv
+						hdr << "\t" << internal_ns << "::FromProtoMap<" << pk << ", " << pv << ", " << uk << ", " << uv
 							<< ", " << ElementFromProtoFnRef(kf, opts, internal_ns, false) << ", "
 							<< ElementFromProtoFnRef(vf, opts, internal_ns, false) << ">(In." << pname << "(), Out."
 							<< fname << ");\n";
@@ -630,7 +616,7 @@ bool EmitConvertFiles(
 						const std::string ue_elem = UnrealElementType(field, opts);
 						const std::string helper =
 							IsRepeatedPtrField(field) ? "FromProtoRepeatedPtr" : "FromProtoRepeated";
-						src << "\t" << internal_ns << "::" << helper << "<" << pb_elem << ", " << ue_elem << ", "
+						hdr << "\t" << internal_ns << "::" << helper << "<" << pb_elem << ", " << ue_elem << ", "
 							<< ElementFromProtoFnRef(field, opts, internal_ns, true) << ">(In." << pname << "(), Out."
 							<< fname << ");\n";
 					}
@@ -640,37 +626,48 @@ bool EmitConvertFiles(
 						{
 							if (IsTimestampMessage(field->message_type()))
 							{
-								src << "\tif (In.has_" << pname << "())\n\t{\n";
-								src << "\t\t" << internal_ns << "::FromProto(In." << pname << "(), Out." << fname
+								hdr << "\tif (In.has_" << pname << "())\n\t{\n";
+								hdr << "\t\t" << internal_ns << "::FromProto(In." << pname << "(), Out." << fname
 									<< ".Emplace());\n";
-								src << "\t}\n";
+								hdr << "\t}\n";
 							}
 							else
 							{
-								src << "\tif (In.has_" << pname << "())\n\t{\n";
-								src << "\t\tFromProto(In." << pname << "(), Out." << fname << ".Emplace());\n";
-								src << "\t}\n";
+								hdr << "\tif (In.has_" << pname << "())\n\t{\n";
+								hdr << "\t\tFromProto(In." << pname << "(), Out." << fname << ".Emplace());\n";
+								hdr << "\t}\n";
 							}
 						}
 						else
 						{
-							src << "\tif (In.has_" << pname << "())\n\t{\n";
-							src << "\t\tOut." << fname << " = "
+							hdr << "\tif (In.has_" << pname << "())\n\t{\n";
+							hdr << "\t\tOut." << fname << " = "
 								<< EmitScalarFromProtoExpr(field, "In." + pname + "()", opts, internal_ns) << ";\n";
-							src << "\t}\n";
+							hdr << "\t}\n";
 						}
 					}
 					else
 					{
-						src << "\tOut." << fname << " = "
+						hdr << "\tOut." << fname << " = "
 							<< EmitScalarFromProtoExpr(field, "In." + pname + "()", opts, internal_ns) << ";\n";
 					}
 				}
 			}
-			src << "}\n";
+			hdr << "}\n";
 		}
+		hdr << "\n} // namespace " << convert_ns << "\n";
 
-		src << "\n} // namespace " << convert_ns << "\n";
+		if (!WriteTextFile(ctx, opts.JoinPrivatePath(ConvertHeaderFilename(file, opts)), hdr.str(), error))
+		{
+			return false;
+		}
+	}
+
+	// 2. Private convert source (ToJson definitions)
+	{
+		std::ostringstream src;
+		src << kGeneratedBanner;
+		src << "#include \"" << ConvertHeaderFilename(file, opts) << "\"\n";
 
 		for (const google::protobuf::Descriptor* msg : messages)
 		{
@@ -1255,8 +1252,7 @@ bool EmitServiceFiles(
 					<< "\t\t\t" << internal_ns << "::TServerWriteStreamReactor<" << pb_rep << ", " << rep << ", &"
 					<< convert_ns << "::ToProto>,\n"
 					<< "\t\t\tESPMode::ThreadSafe>(Context);\n";
-				src << "\t\tconst TSharedPtr<F" << opts.prefix << "ReactorOwner, ESPMode::ThreadSafe> SharedOwner = Owner->AsShared();\n";
-				src << "\t\tReactor->RegisterWithOwner(SharedOwner);\n";
+				src << "\t\tReactor->RegisterWithOwner(Owner->AsShared());\n";
 				src << "\t\t" << req << " UeRequest;\n";
 				src << "\t\t" << convert_ns << "::FromProto(*Request, UeRequest);\n";
 				src << "\t\tOwner->" << mname << "(UeRequest, Reactor);\n";
@@ -1273,8 +1269,7 @@ bool EmitServiceFiles(
 					<< "\t\t\t" << internal_ns << "::TServerReadStreamReactor<" << pb_req << ", " << pb_rep << ", "
 					<< req << ", " << rep << ", &" << convert_ns << "::FromProto, &" << convert_ns << "::ToProto>,\n"
 					<< "\t\t\tESPMode::ThreadSafe>(Context);\n";
-				src << "\t\tconst TSharedPtr<F" << opts.prefix << "ReactorOwner, ESPMode::ThreadSafe> SharedOwner = Owner->AsShared();\n";
-				src << "\t\tReactor->RegisterWithOwner(SharedOwner);\n";
+				src << "\t\tReactor->RegisterWithOwner(Owner->AsShared());\n";
 				src << "\t\tReactor->SetProtoReply(Response);\n";
 				src << "\t\tOwner->" << mname << "(Reactor);\n";
 				src << "\t\tReactor->KeepAlive();\n";
@@ -1290,8 +1285,7 @@ bool EmitServiceFiles(
 					<< "\t\t\t" << internal_ns << "::TServerBidiStreamReactor<" << pb_req << ", " << pb_rep << ", "
 					<< req << ", " << rep << ", &" << convert_ns << "::FromProto, &" << convert_ns << "::ToProto>,\n"
 					<< "\t\t\tESPMode::ThreadSafe>(Context);\n";
-				src << "\t\tconst TSharedPtr<F" << opts.prefix << "ReactorOwner, ESPMode::ThreadSafe> SharedOwner = Owner->AsShared();\n";
-				src << "\t\tReactor->RegisterWithOwner(SharedOwner);\n";
+				src << "\t\tReactor->RegisterWithOwner(Owner->AsShared());\n";
 				src << "\t\tOwner->" << mname << "(Reactor);\n";
 				src << "\t\tReactor->KeepAlive();\n";
 				src << "\t\tReactor->StartRead(&Reactor->GetProtoRequest());\n";
