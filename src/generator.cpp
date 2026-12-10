@@ -861,14 +861,14 @@ bool EmitClientFiles(
 		src << "} // namespace " << cls << "Private\n\n";
 
 		src << "struct " << cls << "::FImpl\n{\n";
-		src << "\texplicit FImpl(std::shared_ptr<grpc::Channel> InChannel)\n\t{\n";
+		src << "\texplicit FImpl(const std::shared_ptr<grpc::Channel>& InChannel)\n\t{\n";
 		src << "\t\tStub = " << pb_svc << "::NewStub(InChannel);\n\t}\n\n";
 		src << "\tstd::unique_ptr<" << pb_svc << "::Stub> Stub;\n";
 		src << "};\n\n";
 
 		src << cls << "::" << cls << "(const TSharedRef<F" << opts.prefix << "Channel>& InChannel) :\n";
 		src << "\tF" << opts.prefix << "Client(InChannel, TEXT(\"" << svc_name << "\"))\n{\n";
-		src << "\tImpl = MakeUnique<FImpl>(Channel->GetImpl()->Channel);\n}\n\n";
+		src << "\tImpl = MakeUnique<FImpl>(Channel->GetImpl()->GetChannel());\n}\n\n";
 
 		src << cls << "::~" << cls << "() = default;\n";
 
@@ -1265,7 +1265,7 @@ bool EmitServiceFiles(
 					<< "\t\t\t" << internal_ns << "::TServerWriteStreamReactor<" << pb_rep << ", " << rep << ", &"
 					<< convert_ns << "::ToProto>,\n"
 					<< "\t\t\tESPMode::ThreadSafe>(Context);\n";
-				src << "\t\tReactor->RegisterWithOwner(StaticCastSharedRef<" << cls << ">(Owner->AsShared()));\n";
+				src << "\t\tReactor->RegisterWithOwner(Owner->AsShared());\n";
 				src << "\t\t" << req << " UeRequest;\n";
 				src << "\t\t" << convert_ns << "::FromProto(*Request, UeRequest);\n";
 				src << "\t\tOwner->" << mname << "(UeRequest, Reactor);\n";
@@ -1282,7 +1282,7 @@ bool EmitServiceFiles(
 					<< "\t\t\t" << internal_ns << "::TServerReadStreamReactor<" << pb_req << ", " << pb_rep << ", "
 					<< req << ", " << rep << ", &" << convert_ns << "::FromProto, &" << convert_ns << "::ToProto>,\n"
 					<< "\t\t\tESPMode::ThreadSafe>(Context);\n";
-				src << "\t\tReactor->RegisterWithOwner(StaticCastSharedRef<" << cls << ">(Owner->AsShared()));\n";
+				src << "\t\tReactor->RegisterWithOwner(Owner->AsShared());\n";
 				src << "\t\tReactor->SetProtoReply(Response);\n";
 				src << "\t\tOwner->" << mname << "(Reactor);\n";
 				src << "\t\tReactor->KeepAlive();\n";
@@ -1298,7 +1298,7 @@ bool EmitServiceFiles(
 					<< "\t\t\t" << internal_ns << "::TServerBidiStreamReactor<" << pb_req << ", " << pb_rep << ", "
 					<< req << ", " << rep << ", &" << convert_ns << "::FromProto, &" << convert_ns << "::ToProto>,\n"
 					<< "\t\t\tESPMode::ThreadSafe>(Context);\n";
-				src << "\t\tReactor->RegisterWithOwner(StaticCastSharedRef<" << cls << ">(Owner->AsShared()));\n";
+				src << "\t\tReactor->RegisterWithOwner(Owner->AsShared());\n";
 				src << "\t\tOwner->" << mname << "(Reactor);\n";
 				src << "\t\tReactor->KeepAlive();\n";
 				src << "\t\tReactor->StartRead(&Reactor->GetProtoRequest());\n";

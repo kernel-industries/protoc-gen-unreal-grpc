@@ -137,7 +137,7 @@ foreach(pattern
     "#include \"TestRpcServerReactors.h\""
     "switch (Expected.GetState())"
     "Reactor->Finish(grpc::Status());"
-    "StaticCastSharedRef<FTestRpcService_SampleService>(Owner->AsShared())"
+    "Reactor->RegisterWithOwner(Owner->AsShared());"
 )
     string(FIND "${SERVICE_CPP}" "${pattern}" POS)
     if(POS EQUAL -1)
