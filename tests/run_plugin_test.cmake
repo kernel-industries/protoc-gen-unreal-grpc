@@ -150,6 +150,7 @@ foreach(pattern
     "#include \"TestRpcServerReactors.h\""
     "switch (Expected.GetState())"
     "Reactor->Finish(grpc::Status());"
+    "ESPMode::ThreadSafe>(*Context);"
     "Reactor->RegisterWithOwner(Owner->SharedThis(Owner));"
 )
     string(FIND "${SERVICE_CPP}" "${pattern}" POS)

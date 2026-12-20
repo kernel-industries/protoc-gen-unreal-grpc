@@ -1256,7 +1256,7 @@ bool EmitServiceFiles(
 				src << "\t\tauto Reactor = MakeShared<\n"
 					<< "\t\t\t" << internal_ns << "::TServerWriteStreamReactor<" << pb_rep << ", " << rep << ", &"
 					<< convert_ns << "::ToProto>,\n"
-					<< "\t\t\tESPMode::ThreadSafe>(Context);\n";
+					<< "\t\t\tESPMode::ThreadSafe>(*Context);\n";
 				src << "\t\tReactor->RegisterWithOwner(Owner->SharedThis(Owner));\n";
 				src << "\t\t" << req << " UeRequest;\n";
 				src << "\t\t" << convert_ns << "::FromProto(*Request, UeRequest);\n";
@@ -1273,7 +1273,7 @@ bool EmitServiceFiles(
 				src << "\t\tauto Reactor = MakeShared<\n"
 					<< "\t\t\t" << internal_ns << "::TServerReadStreamReactor<" << pb_req << ", " << pb_rep << ", "
 					<< req << ", " << rep << ", &" << convert_ns << "::FromProto, &" << convert_ns << "::ToProto>,\n"
-					<< "\t\t\tESPMode::ThreadSafe>(Context);\n";
+					<< "\t\t\tESPMode::ThreadSafe>(*Context);\n";
 				src << "\t\tReactor->RegisterWithOwner(Owner->SharedThis(Owner));\n";
 				src << "\t\tReactor->SetProtoReply(Response);\n";
 				src << "\t\tOwner->" << mname << "(Reactor);\n";
@@ -1289,7 +1289,7 @@ bool EmitServiceFiles(
 				src << "\t\tauto Reactor = MakeShared<\n"
 					<< "\t\t\t" << internal_ns << "::TServerBidiStreamReactor<" << pb_req << ", " << pb_rep << ", "
 					<< req << ", " << rep << ", &" << convert_ns << "::FromProto, &" << convert_ns << "::ToProto>,\n"
-					<< "\t\t\tESPMode::ThreadSafe>(Context);\n";
+					<< "\t\t\tESPMode::ThreadSafe>(*Context);\n";
 				src << "\t\tReactor->RegisterWithOwner(Owner->SharedThis(Owner));\n";
 				src << "\t\tOwner->" << mname << "(Reactor);\n";
 				src << "\t\tReactor->KeepAlive();\n";
