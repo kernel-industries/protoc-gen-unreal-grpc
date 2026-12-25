@@ -882,10 +882,10 @@ bool EmitClientFiles(
 				src << "\tF" << opts.prefix << "Error ValidationError;\n";
 				src << "\tbool bHasError = false;\n";
 				src << "\tif (this == nullptr)\n\t{\n";
-				src << "\t\tValidationError = F" << opts.prefix << "Error(\n"
+				src << "\t\tValidationError = Make" << opts.prefix << "Error(\n"
+					<< "\t\t\tE" << opts.prefix << "StatusCode::Ok,\n"
 					<< "\t\t\t0,\n"
 					<< "\t\t\t" << opts.prefix << "ErrorDomain::Internal,\n"
-					<< "\t\t\tstatic_cast<int32>(E" << opts.prefix << "StatusCode::Ok),\n"
 					<< "\t\t\tTEXT(\"Invalid service pointer - already destroyed?\")\n\t\t);\n"
 					<< "\t\tbHasError = true;\n\t}\n";
 				src << "\telse if (!Impl)\n\t{\n";
@@ -927,10 +927,10 @@ bool EmitClientFiles(
 				src << "\tF" << opts.prefix << "Error ValidationError;\n";
 				src << "\tbool bHasError = false;\n";
 				src << "\tif (this == nullptr)\n\t{\n";
-				src << "\t\tValidationError = F" << opts.prefix << "Error(\n"
+				src << "\t\tValidationError = Make" << opts.prefix << "Error(\n"
+					<< "\t\t\tE" << opts.prefix << "StatusCode::Ok,\n"
 					<< "\t\t\t0,\n"
 					<< "\t\t\t" << opts.prefix << "ErrorDomain::Internal,\n"
-					<< "\t\t\tstatic_cast<int32>(E" << opts.prefix << "StatusCode::Ok),\n"
 					<< "\t\t\tTEXT(\"Invalid service pointer - already destroyed?\")\n\t\t);\n"
 					<< "\t\tbHasError = true;\n\t}\n";
 				src << "\telse if (!Impl)\n\t{\n";
@@ -975,10 +975,10 @@ bool EmitClientFiles(
 				src << "\tF" << opts.prefix << "Error ValidationError;\n";
 				src << "\tbool bHasError = false;\n";
 				src << "\tif (this == nullptr)\n\t{\n";
-				src << "\t\tValidationError = F" << opts.prefix << "Error(\n"
+				src << "\t\tValidationError = Make" << opts.prefix << "Error(\n"
+					<< "\t\t\tE" << opts.prefix << "StatusCode::Ok,\n"
 					<< "\t\t\t0,\n"
 					<< "\t\t\t" << opts.prefix << "ErrorDomain::Internal,\n"
-					<< "\t\t\tstatic_cast<int32>(E" << opts.prefix << "StatusCode::Ok),\n"
 					<< "\t\t\tTEXT(\"Invalid service pointer - already destroyed?\")\n\t\t);\n"
 					<< "\t\tbHasError = true;\n\t}\n";
 				src << "\telse if (!Impl)\n\t{\n";
@@ -1020,10 +1020,10 @@ bool EmitClientFiles(
 				src << "\tF" << opts.prefix << "Error ValidationError;\n";
 				src << "\tbool bHasError = false;\n";
 				src << "\tif (this == nullptr)\n\t{\n";
-				src << "\t\tValidationError = F" << opts.prefix << "Error(\n"
+				src << "\t\tValidationError = Make" << opts.prefix << "Error(\n"
+					<< "\t\t\tE" << opts.prefix << "StatusCode::Ok,\n"
 					<< "\t\t\t0,\n"
 					<< "\t\t\t" << opts.prefix << "ErrorDomain::Internal,\n"
-					<< "\t\t\tstatic_cast<int32>(E" << opts.prefix << "StatusCode::Ok),\n"
 					<< "\t\t\tTEXT(\"Invalid service pointer - already destroyed?\")\n\t\t);\n"
 					<< "\t\tbHasError = true;\n\t}\n";
 				src << "\telse if (!Impl)\n\t{\n";

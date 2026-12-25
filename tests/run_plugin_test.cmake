@@ -138,12 +138,17 @@ foreach(pattern
     "#include \"TestRpcClientReactors.h\""
     "Stub = ::test::sample::SampleService::NewStub(InChannel);"
     "Reactor->RegisterWithOwner(SharedThis(this));"
+    "ValidationError = MakeTestRpcError("
 )
     string(FIND "${CLIENT_CPP}" "${pattern}" POS)
     if(POS EQUAL -1)
         message(FATAL_ERROR "Expected pattern not found in TestRpcClient_SampleService.cpp: ${pattern}")
     endif()
 endforeach()
+string(FIND "${CLIENT_CPP}" "ValidationError = FTestRpcError(" DIRECT_ERROR_CTOR_POS)
+if(NOT DIRECT_ERROR_CTOR_POS EQUAL -1)
+    message(FATAL_ERROR "TestRpcClient_SampleService.cpp must route error construction through MakeTestRpcError, not FTestRpcError(...)")
+endif()
 
 file(READ "${OUT_DIR}/Private/Generated/TestRpcService_SampleService.cpp" SERVICE_CPP)
 foreach(pattern
